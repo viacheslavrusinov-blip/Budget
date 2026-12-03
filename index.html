@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#F7F6F2">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Финансы">
+    <title>Финансы — Контроль бюджета (₽)</title>
+
+    <!-- Динамические ссылки для PWA -->
+    <link id="pwa-manifest" rel="manifest" href="">
+    <link id="apple-touch-icon" rel="apple-touch-icon" href="">
+    <link id="favicon-icon" rel="icon" type="image/svg+xml" href="">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифт Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        canvas: '#F7F6F2',      // Мягкий теплый белый фон (слоновая кость)
+                        surface: '#FDFCFA',     // Поверхность карточек
+                        subtle: '#EFECE6',      // Вторичные подложки
+                        hairline: '#E6E3DC',    // Деликатные тонкие рамки
+                        ink: '#262522',         // Основной графитовый текст
+                        muted: '#78756E',       // Приглушенный вторичный текст
+                        sage: '#4D7C5B',        // Шалфейный зеленый (< 80%)
+                        amberSoft: '#C87D32',   // Мягкий янтарный (>= 80%)
+                        coralSoft: '#C44D4D',   // Приглушенный коралловый (> 100%)
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            background-color: #F7F6F2;
+            color: #262522;
+            min-height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overscroll-behavior-y: contain;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        body {
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(96px + env(safe-area-inset-bottom));
+        }
+
+        .sticky-header {
+            padding-top: max(14px, env(safe-area-inset-top));
+        }
+
+        .progress-transition {
+            transition: width 0.45s cubic-bezier(0.25, 1, 0.5, 1), background-color 0.3s ease;
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Убираем стрелки у числовых полей */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        /* Жесткие стили для модальных окон — гарантируют видимость поверх любых элементов */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background-color: rgba(38, 37, 34, 0.38);
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+            padding: 0;
+        }
+
+        @media (min-width: 640px) {
+            .modal-backdrop {
+                align-items: center;
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-canvas text-ink antialiased selection:bg-ink selection:text-surface">
+
+    <!-- Всплывающие уведомления -->
+    <div id="toast-container" style="position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100000; width: 92%; max-width: 440px; pointer-events: none; display: flex; flex-direction: column; gap: 8px;"></div>
+
+    <!-- Главный контейнер (mobile-first max-width 480px) -->
+    <div class="max-w-[480px] mx-auto min-h-[100dvh] flex flex-col">
+
+        <!-- Шапка -->
+        <header class="sticky top-0 z-30 bg-canvas/95 backdrop-blur-md px-5 py-3.5 flex items-center justify-between border-b border-hairline sticky-header">
+            <div>
+                <h1 class="font-semibold text-lg tracking-tight text-ink leading-tight">Финансы</h1>
+                <p id="current-date-display" class="text-xs text-muted mt-0.5">Сегодня</p>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Кнопка установки PWA -->
+                <button type="button" id="btn-install-pwa" onclick="handleInstallClick()" class="hidden px-2.5 py-2 rounded-xl bg-sage/15 border border-sage/30 text-xs font-medium text-sage active:scale-95 transition flex items-center gap-1" title="Установить приложение">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>
+                    <span>Установить</span>
+                </button>
+
+                <!-- Кнопка экспорта CSV -->
+                <button type="button" id="btn-export-csv-header" onclick="exportToCSV()" class="p-2 rounded-xl bg-surface border border-hairline text-muted hover:text-ink active:scale-95 transition" title="Скачать таблицу CSV" aria-label="Скачать CSV">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                </button>
+
+                <!-- Кнопка открытия настроек лимитов -->
+                <button type="button" id="btn-open-limits" onclick="openLimitsModal(event)" class="px-3.5 py-2 rounded-xl bg-surface border border-hairline text-xs font-semibold text-ink hover:bg-subtle/70 active:scale-95 transition flex items-center gap-1.5 shadow-[0_1px_2px_rgba(38,37,34,0.04)] cursor-pointer">
+                    <svg class="w-4 h-4 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                    <span>Лимиты</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Основное содержимое -->
+        <main class="flex-1 px-4 pt-4 space-y-4">
+
+            <!-- Баннер предупреждения о лимите -->
+            <div id="alert-banner" class="hidden rounded-2xl p-3.5 border text-xs leading-relaxed">
+                <div class="flex items-start gap-2.5">
+                    <span id="alert-emoji" class="text-base leading-none mt-0.5">⚠️</span>
+                    <div>
+                        <span id="alert-title" class="font-semibold block"></span>
+                        <span id="alert-message" class="opacity-90"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Карточки бюджета -->
+            <section class="space-y-3">
+                <!-- Карточка 1: СЕГОДНЯ -->
+                <div class="bg-surface rounded-2xl p-5 border border-hairline">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-semibold text-muted uppercase tracking-wider">Сегодня</span>
+                        <button type="button" id="pill-daily-limit" onclick="openLimitsModal(event)" class="text-xs font-medium text-muted hover:text-ink bg-subtle/90 hover:bg-subtle px-2.5 py-1.5 rounded-xl transition active:scale-95 flex items-center gap-1.5 cursor-pointer">
+                            <span>Лимит <strong id="daily-limit-label" class="text-ink font-semibold">1 500</strong> ₽</span>
+                            <svg class="w-3.5 h-3.5 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="flex items-baseline justify-between mb-3.5">
+                        <div class="flex items-baseline gap-1">
+                            <span id="daily-spent" class="text-3xl font-semibold tracking-tight text-ink">0</span>
+                            <span class="text-base font-medium text-muted">₽</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[11px] text-muted block">Остаток</span>
+                            <span id="daily-remaining" class="text-sm font-semibold text-sage">1 500 ₽</span>
+                        </div>
+                    </div>
+
+                    <div class="w-full h-1.5 bg-subtle rounded-full overflow-hidden">
+                        <div id="daily-progress-bar" class="h-full rounded-full bg-sage progress-transition" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Карточка 2: ЭТОТ МЕСЯЦ -->
+                <div class="bg-surface rounded-2xl p-5 border border-hairline">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-semibold text-muted uppercase tracking-wider">Этот месяц · <span id="current-month-name" class="lowercase font-medium">...</span></span>
+                        <button type="button" id="pill-monthly-limit" onclick="openLimitsModal(event)" class="text-xs font-medium text-muted hover:text-ink bg-subtle/90 hover:bg-subtle px-2.5 py-1.5 rounded-xl transition active:scale-95 flex items-center gap-1.5 cursor-pointer">
+                            <span>Лимит <strong id="monthly-limit-label" class="text-ink font-semibold">45 000</strong> ₽</span>
+                            <svg class="w-3.5 h-3.5 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="flex items-baseline justify-between mb-3.5">
+                        <div class="flex items-baseline gap-1">
+                            <span id="monthly-spent" class="text-3xl font-semibold tracking-tight text-ink">0</span>
+                            <span class="text-base font-medium text-muted">₽</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[11px] text-muted block">Остаток</span>
+                            <span id="monthly-remaining" class="text-sm font-semibold text-sage">45 000 ₽</span>
+                        </div>
+                    </div>
+
+                    <div class="w-full h-1.5 bg-subtle rounded-full overflow-hidden mb-3.5">
+                        <div id="monthly-progress-bar" class="h-full rounded-full bg-sage progress-transition" style="width: 0%"></div>
+                    </div>
+
+                    <div class="pt-3 border-t border-hairline flex items-center justify-between text-xs">
+                        <span class="text-muted">Рекомендуемый бюджет на день</span>
+                        <span id="recommended-daily" class="font-semibold text-ink">1 500 ₽ / день</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Вкладки: История / Аналитика месяца -->
+            <section class="space-y-3">
+                <div class="flex bg-subtle/80 p-1 rounded-xl border border-hairline/70 text-xs font-medium">
+                    <button type="button" id="tab-history" onclick="switchTab('history')" class="flex-1 py-2 rounded-lg bg-surface text-ink shadow-[0_1px_2px_rgba(38,37,34,0.04)] transition">
+                        История
+                    </button>
+                    <button type="button" id="tab-analytics" onclick="switchTab('analytics')" class="flex-1 py-2 rounded-lg text-muted hover:text-ink transition">
+                        Аналитика месяца
+                    </button>
+                </div>
+
+                <!-- Вкладка 1: История -->
+                <div id="view-history" class="space-y-3">
+                    <div id="category-filter-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+                    <div id="transactions-list" class="space-y-3.5"></div>
+                </div>
+
+                <!-- Вкладка 2: Аналитика месяца -->
+                <div id="view-analytics" class="hidden">
+                    <div class="bg-surface rounded-2xl p-5 border border-hairline space-y-4">
+                        <div class="flex items-baseline justify-between border-b border-hairline pb-3">
+                            <div>
+                                <h3 class="font-semibold text-sm text-ink">Расходы по категориям</h3>
+                                <p class="text-xs text-muted mt-0.5">За текущий месяц</p>
+                            </div>
+                            <span id="analytics-total-badge" class="text-sm font-semibold text-ink">0 ₽</span>
+                        </div>
+                        <div id="analytics-categories-list" class="space-y-3.5"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Плавающая кнопка добавления расхода (+) в правом нижнем углу -->
+    <button type="button" id="fab-add-expense" onclick="openExpenseModal(event)" aria-label="Добавить трату"
+        style="position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 40;"
+        class="w-14 h-14 rounded-2xl bg-ink hover:bg-ink/90 text-surface shadow-[0_8px_24px_rgba(38,37,34,0.28)] flex items-center justify-center transition active:scale-90 cursor-pointer">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"/></svg>
+    </button>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО: ЛИМИТЫ РАСХОДОВ (z-index: 99999, display: none/flex)  -->
+    <!-- ===================================================================== -->
+    <div id="limits-modal" class="modal-backdrop" onclick="if(event.target === this) closeLimitsModal()">
+        <div class="bg-surface w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl p-6 border-t sm:border border-hairline shadow-2xl max-h-[90dvh] overflow-y-auto" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-5">
+                <div>
+                    <h3 class="font-semibold text-base text-ink">Лимиты расходов</h3>
+                    <p class="text-xs text-muted mt-0.5">Установите ограничения трат в рублях</p>
+                </div>
+                <button type="button" onclick="closeLimitsModal()" class="p-2 rounded-full bg-canvas border border-hairline text-muted hover:text-ink transition" aria-label="Закрыть">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <!-- Дневной лимит -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="input-daily-limit" class="text-xs font-medium text-muted">Дневной лимит (₽)</label>
+                        <button type="button" onclick="calcDailyFromMonthly()" class="text-[11px] font-medium text-sage hover:underline">
+                            Месячный ÷ 30 дней
+                        </button>
+                    </div>
+                    <div class="relative">
+                        <input type="text" inputmode="numeric" pattern="[0-9]*" id="input-daily-limit" placeholder="1500"
+                            class="w-full text-xl font-semibold bg-canvas border border-hairline rounded-2xl px-4 py-3 pr-10 text-ink focus:outline-none focus:border-ink transition">
+                        <span class="absolute right-4 top-1/2 -translate-y-1/2 font-medium text-muted">₽</span>
+                    </div>
+                    <div class="flex gap-1.5 mt-2 overflow-x-auto no-scrollbar">
+                        <button type="button" onclick="setDailyPreset(1000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">1 000 ₽</button>
+                        <button type="button" onclick="setDailyPreset(1500)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">1 500 ₽</button>
+                        <button type="button" onclick="setDailyPreset(2000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">2 000 ₽</button>
+                        <button type="button" onclick="setDailyPreset(3000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">3 000 ₽</button>
+                    </div>
+                </div>
+
+                <!-- Месячный лимит -->
+                <div>
+                    <label for="input-monthly-limit" class="block text-xs font-medium text-muted mb-1.5">Месячный лимит (₽)</label>
+                    <div class="relative">
+                        <input type="text" inputmode="numeric" pattern="[0-9]*" id="input-monthly-limit" placeholder="45000"
+                            class="w-full text-xl font-semibold bg-canvas border border-hairline rounded-2xl px-4 py-3 pr-10 text-ink focus:outline-none focus:border-ink transition">
+                        <span class="absolute right-4 top-1/2 -translate-y-1/2 font-medium text-muted">₽</span>
+                    </div>
+                    <div class="flex gap-1.5 mt-2 overflow-x-auto no-scrollbar">
+                        <button type="button" onclick="setMonthlyPreset(30000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">30 000 ₽</button>
+                        <button type="button" onclick="setMonthlyPreset(45000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">45 000 ₽</button>
+                        <button type="button" onclick="setMonthlyPreset(60000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">60 000 ₽</button>
+                        <button type="button" onclick="setMonthlyPreset(90000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink active:bg-subtle transition shrink-0">90 000 ₽</button>
+                    </div>
+                </div>
+
+                <!-- Кнопки Сохранить и Отмена -->
+                <div class="flex gap-2.5 pt-2">
+                    <button type="button" onclick="closeLimitsModal()" class="flex-1 py-3.5 rounded-2xl bg-canvas border border-hairline text-ink font-medium text-sm hover:bg-subtle transition active:scale-[0.98]">
+                        Отмена
+                    </button>
+                    <button type="button" onclick="saveLimits()" class="flex-[2] py-3.5 rounded-2xl bg-ink hover:bg-ink/90 text-surface font-medium text-sm transition active:scale-[0.98]">
+                        Сохранить
+                    </button>
+                </div>
+            </div>
+
+            <!-- Резервная копия JSON -->
+            <div class="mt-6 pt-5 border-t border-hairline space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-ink">Резервная копия данных</p>
+                        <p class="text-[11px] text-muted">Сохранение и восстановление в формате JSON</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="exportBackupJSON()" class="py-2.5 px-3 rounded-xl bg-canvas border border-hairline text-xs font-medium text-ink hover:bg-subtle transition text-center">
+                        Экспорт JSON
+                    </button>
+                    <label class="py-2.5 px-3 rounded-xl bg-canvas border border-hairline text-xs font-medium text-ink hover:bg-subtle transition text-center cursor-pointer">
+                        <span>Импорт JSON</span>
+                        <input type="file" id="input-import-json" accept=".json,application/json" class="hidden" onchange="importBackupJSON(event)">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО: ДОБАВЛЕНИЕ ТРАТЫ (z-index: 99999)                     -->
+    <!-- ===================================================================== -->
+    <div id="add-expense-modal" class="modal-backdrop" onclick="if(event.target === this) closeExpenseModal()">
+        <div class="bg-surface w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl p-6 border-t sm:border border-hairline shadow-2xl max-h-[92dvh] overflow-y-auto" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-semibold text-base text-ink">Новая трата</h3>
+                <button type="button" onclick="closeExpenseModal()" class="p-2 rounded-full bg-canvas border border-hairline text-muted hover:text-ink transition" aria-label="Закрыть">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form id="expense-form" onsubmit="submitExpenseForm(event)" class="space-y-4">
+                <!-- Сумма -->
+                <div>
+                    <label for="expense-amount" class="block text-xs font-medium text-muted mb-1.5">Сумма (₽)</label>
+                    <div class="relative mb-2">
+                        <input type="text" inputmode="decimal" id="expense-amount" required placeholder="0"
+                            class="w-full text-3xl font-semibold bg-canvas border border-hairline rounded-2xl px-4 py-3 pr-11 text-ink placeholder:text-muted/40 focus:outline-none focus:border-ink transition">
+                        <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xl font-medium text-muted">₽</span>
+                    </div>
+                    <!-- Быстрые суммы -->
+                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+                        <button type="button" onclick="setExpenseQuickAmount(100)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink transition shrink-0">+100</button>
+                        <button type="button" onclick="setExpenseQuickAmount(250)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink transition shrink-0">+250</button>
+                        <button type="button" onclick="setExpenseQuickAmount(500)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink transition shrink-0">+500</button>
+                        <button type="button" onclick="setExpenseQuickAmount(1000)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink transition shrink-0">+1000</button>
+                        <button type="button" onclick="setExpenseQuickAmount(2500)" class="px-2.5 py-1.5 rounded-xl bg-canvas border border-hairline text-xs font-medium text-muted hover:text-ink transition shrink-0">+2500</button>
+                    </div>
+                </div>
+
+                <!-- 9 категорий -->
+                <div>
+                    <label class="block text-xs font-medium text-muted mb-1.5">Категория</label>
+                    <div class="grid grid-cols-3 gap-2" id="modal-categories-grid"></div>
+                </div>
+
+                <!-- Дата и заметка -->
+                <div class="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                    <div class="sm:col-span-2">
+                        <label for="expense-date" class="block text-xs font-medium text-muted mb-1">Дата</label>
+                        <input type="date" id="expense-date" required
+                            class="w-full text-xs bg-canvas border border-hairline rounded-xl px-3 py-2.5 text-ink focus:outline-none focus:border-ink transition">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label for="expense-note" class="block text-xs font-medium text-muted mb-1">Заметка (необязательно)</label>
+                        <input type="text" id="expense-note" maxlength="60" placeholder="Кофе, продукты, такси..."
+                            class="w-full text-xs bg-canvas border border-hairline rounded-xl px-3 py-2.5 text-ink placeholder:text-muted/50 focus:outline-none focus:border-ink transition">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-2xl bg-ink hover:bg-ink/90 text-surface font-medium text-sm transition active:scale-[0.98]">
+                    Добавить трату
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО: ИНСТРУКЦИЯ ПО УСТАНОВКЕ PWA (iOS / Android)           -->
+    <!-- ===================================================================== -->
+    <div id="install-help-modal" class="modal-backdrop" onclick="if(event.target === this) closeInstallModal()">
+        <div class="bg-surface w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl p-6 border-t sm:border border-hairline shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-semibold text-base text-ink">Установить как приложение</h3>
+                <button type="button" onclick="closeInstallModal()" class="p-2 rounded-full bg-canvas border border-hairline text-muted hover:text-ink transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="space-y-3 text-xs text-muted leading-relaxed">
+                <div class="p-3.5 rounded-2xl bg-canvas border border-hairline">
+                    <p class="font-semibold text-ink mb-1">Android (Chrome / Brave)</p>
+                    <p>Откройте ссылку в браузере, нажмите <strong class="text-ink">три точки</strong> в углу экрана и выберите <strong class="text-ink">«Установить приложение»</strong>.</p>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-canvas border border-hairline">
+                    <p class="font-semibold text-ink mb-1">iPhone / iPad (Safari)</p>
+                    <p>Нажмите <strong class="text-ink">«Поделиться»</strong> внизу экрана → <strong class="text-ink">«На экран „Домой“»</strong> → <strong class="text-ink">«Добавить»</strong>.</p>
+                </div>
+                <button type="button" onclick="closeInstallModal()" class="w-full py-3 rounded-2xl bg-ink text-surface font-medium text-xs transition">
+                    Понятно
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'personal_finance_tracker_v2';
+        let deferredInstallPrompt = null;
+
+        const CATEGORIES = [
+            { id: 'Еда и продукты', short: 'Еда', emoji: '🛒' },
+            { id: 'Кафе', short: 'Кафе', emoji: '☕' },
+            { id: 'Транспорт', short: 'Транспорт', emoji: '🚕' },
+            { id: 'Покупки', short: 'Покупки', emoji: '🛍️' },
+            { id: 'Дом и ЖКХ', short: 'Дом и ЖКХ', emoji: '🏠' },
+            { id: 'Здоровье', short: 'Здоровье', emoji: '💊' },
+            { id: 'Развлечения', short: 'Досуг', emoji: '🎬' },
+            { id: 'Подписки', short: 'Подписки', emoji: '📱' },
+            { id: 'Прочее', short: 'Прочее', emoji: '📦' }
+        ];
+
+        const defaultState = {
+            dailyLimit: 1500,
+            monthlyLimit: 45000,
+            transactions: []
+        };
+
+        let appState = { ...defaultState };
+        let selectedCategoryFilter = 'ALL';
+        let activeTab = 'history';
+
+        const monthsGenitive = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+        const monthsNominative = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+
+        // =========================================================================
+        // 1. УПРАВЛЕНИЕ МОДАЛЬНЫМ ОКНОМ ЛИМИТОВ (МАКСИМАЛЬНАЯ НАДЕЖНОСТЬ)
+        // =========================================================================
+        function openLimitsModal(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            const modal = document.getElementById('limits-modal');
+            const dailyInput = document.getElementById('input-daily-limit');
+            const monthlyInput = document.getElementById('input-monthly-limit');
+
+            if (dailyInput) dailyInput.value = Math.round(appState.dailyLimit);
+            if (monthlyInput) monthlyInput.value = Math.round(appState.monthlyLimit);
+
+            if (modal) {
+                modal.style.display = 'flex';
+            }
+        }
+
+        function closeLimitsModal() {
+            const modal = document.getElementById('limits-modal');
+            if (modal) {
+                modal.style.display = 'none';
+            }
+        }
+
+        function setDailyPreset(val) {
+            const input = document.getElementById('input-daily-limit');
+            if (input) input.value = val;
+        }
+
+        function setMonthlyPreset(val) {
+            const input = document.getElementById('input-monthly-limit');
+            if (input) input.value = val;
+        }
+
+        function calcDailyFromMonthly() {
+            const mInput = document.getElementById('input-monthly-limit');
+            const dInput = document.getElementById('input-daily-limit');
+            if (!mInput || !dInput) return;
+
+            const rawMonthly = String(mInput.value).replace(/\D/g, '');
+            const mVal = parseInt(rawMonthly, 10);
+            if (!isNaN(mVal) && mVal > 0) {
+                dInput.value = Math.max(1, Math.round(mVal / 30));
+            } else {
+                showToast('Сначала введите месячный лимит', 'error');
+            }
+        }
+
+        function saveLimits() {
+            const dInput = document.getElementById('input-daily-limit');
+            const mInput = document.getElementById('input-monthly-limit');
+
+            const dailyClean = String(dInput ? dInput.value : '').replace(/\D/g, '');
+            const monthlyClean = String(mInput ? mInput.value : '').replace(/\D/g, '');
+
+            const dLimit = parseInt(dailyClean, 10);
+            const mLimit = parseInt(monthlyClean, 10);
+
+            if (isNaN(dLimit) || dLimit <= 0) {
+                showToast('Укажите корректный дневной лимит', 'error');
+                return;
+            }
+            if (isNaN(mLimit) || mLimit <= 0) {
+                showToast('Укажите корректный месячный лимит', 'error');
+                return;
+            }
+
+            appState.dailyLimit = dLimit;
+            appState.monthlyLimit = mLimit;
+            saveState();
+            renderApp();
+            closeLimitsModal();
+            showToast('Лимиты обновлены');
+        }
+
+        // =========================================================================
+        // 2. МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ ТРАТЫ
+        // =========================================================================
+        function openExpenseModal(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            const modal = document.getElementById('add-expense-modal');
+            const dateInput = document.getElementById('expense-date');
+            const amountInput = document.getElementById('expense-amount');
+
+            if (dateInput) dateInput.value = getTodayInputString();
+            if (modal) {
+                modal.style.display = 'flex';
+            }
+            if (amountInput) {
+                setTimeout(() => amountInput.focus(), 80);
+            }
+        }
+
+        function closeExpenseModal() {
+            const modal = document.getElementById('add-expense-modal');
+            if (modal) {
+                modal.style.display = 'none';
+            }
+        }
+
+        function setExpenseQuickAmount(val) {
+            const input = document.getElementById('expense-amount');
+            if (input) {
+                input.value = val;
+                input.focus();
+            }
+        }
+
+        function submitExpenseForm(e) {
+            e.preventDefault();
+            const amountInput = document.getElementById('expense-amount');
+            const noteInput = document.getElementById('expense-note');
+            const dateInput = document.getElementById('expense-date');
+            const catInput = document.querySelector('input[name="category"]:checked');
+
+            const rawStr = String(amountInput ? amountInput.value : '').replace(',', '.').replace(/[^0-9.]/g, '');
+            const amount = parseFloat(rawStr);
+
+            if (isNaN(amount) || amount <= 0) {
+                showToast('Введите сумму больше 0 ₽', 'error');
+                return;
+            }
+
+            const now = new Date();
+            let txTimestamp = now.getTime();
+            if (dateInput && dateInput.value) {
+                const [y, m, d] = dateInput.value.split('-').map(Number);
+                txTimestamp = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).getTime();
+            }
+
+            appState.transactions.unshift({
+                id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+                amount: Math.round(amount * 100) / 100,
+                category: catInput ? catInput.value : 'Прочее',
+                note: noteInput ? noteInput.value.trim() : '',
+                timestamp: txTimestamp
+            });
+
+            saveState();
+            renderApp();
+
+            if (amountInput) amountInput.value = '';
+            if (noteInput) noteInput.value = '';
+            closeExpenseModal();
+            showToast(`Добавлено: ${formatMoney(amount)} ₽`);
+        }
+
+        function deleteTransaction(id) {
+            appState.transactions = appState.transactions.filter(t => t.id !== id);
+            saveState();
+            renderApp();
+            showToast('Запись удалена');
+        }
+
+        // =========================================================================
+        // 3. ХРАНИЛИЩЕ И ФОРМАТИРОВАНИЕ
+        // =========================================================================
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    appState = {
+                        dailyLimit: Number(parsed.dailyLimit) > 0 ? Number(parsed.dailyLimit) : defaultState.dailyLimit,
+                        monthlyLimit: Number(parsed.monthlyLimit) > 0 ? Number(parsed.monthlyLimit) : defaultState.monthlyLimit,
+                        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
+                    };
+                }
+            } catch (e) {}
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                showToast('Не удалось сохранить в память браузера', 'error');
+            }
+        }
+
+        function formatMoney(amount) {
+            return Number(amount).toLocaleString('ru-RU', {
+                minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function isSameDay(ts1, ts2) {
+            const d1 = new Date(ts1);
+            const d2 = new Date(ts2);
+            return d1.getDate() === d2.getDate() &&
+                   d1.getMonth() === d2.getMonth() &&
+                   d1.getFullYear() === d2.getFullYear();
+        }
+
+        function isCurrentMonth(ts) {
+            const d = new Date(ts);
+            const now = new Date();
+            return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        }
+
+        function getTodayInputString() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        }
+
+        function updateDateHeader() {
+            const now = new Date();
+            const dateEl = document.getElementById('current-date-display');
+            const monthEl = document.getElementById('current-month-name');
+            if (dateEl) dateEl.textContent = `${now.getDate()} ${monthsGenitive[now.getMonth()]} ${now.getFullYear()}`;
+            if (monthEl) monthEl.textContent = monthsNominative[now.getMonth()];
+        }
+
+        function initModalCategories() {
+            const grid = document.getElementById('modal-categories-grid');
+            if (!grid) return;
+            grid.innerHTML = CATEGORIES.map((cat, idx) => `
+                <label class="cursor-pointer">
+                    <input type="radio" name="category" value="${cat.id}" class="peer sr-only" ${idx === 0 ? 'checked' : ''}>
+                    <div class="p-2 rounded-2xl bg-canvas border border-hairline text-muted peer-checked:border-ink peer-checked:bg-ink peer-checked:text-surface flex flex-col items-center text-center gap-1 transition">
+                        <span class="text-base leading-none">${cat.emoji}</span>
+                        <span class="text-[11px] font-medium leading-tight">${cat.short}</span>
+                    </div>
+                </label>
+            `).join('');
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const tabHist = document.getElementById('tab-history');
+            const tabAnal = document.getElementById('tab-analytics');
+            const viewHist = document.getElementById('view-history');
+            const viewAnal = document.getElementById('view-analytics');
+
+            const activeCls = ['bg-surface', 'text-ink', 'shadow-[0_1px_2px_rgba(38,37,34,0.04)]'];
+            const inactiveCls = ['text-muted'];
+
+            if (tab === 'history') {
+                tabHist.classList.add(...activeCls);
+                tabHist.classList.remove(...inactiveCls);
+                tabAnal.classList.remove(...activeCls);
+                tabAnal.classList.add(...inactiveCls);
+                viewHist.classList.remove('hidden');
+                viewAnal.classList.add('hidden');
+            } else {
+                tabAnal.classList.add(...activeCls);
+                tabAnal.classList.remove(...inactiveCls);
+                tabHist.classList.remove(...activeCls);
+                tabHist.classList.add(...inactiveCls);
+                viewAnal.classList.remove('hidden');
+                viewHist.classList.add('hidden');
+            }
+            renderApp();
+        }
+
+        // =========================================================================
+        // 4. ОТРИСОВКА ИНТЕРФЕЙСА
+        // =========================================================================
+        function renderApp() {
+            const now = new Date();
+            const nowTs = now.getTime();
+
+            let dailySpent = 0;
+            let monthlySpent = 0;
+
+            appState.transactions.forEach(t => {
+                if (isCurrentMonth(t.timestamp)) {
+                    monthlySpent += t.amount;
+                    if (isSameDay(t.timestamp, nowTs)) {
+                        dailySpent += t.amount;
+                    }
+                }
+            });
+
+            document.getElementById('daily-limit-label').textContent = formatMoney(appState.dailyLimit);
+            document.getElementById('monthly-limit-label').textContent = formatMoney(appState.monthlyLimit);
+
+            document.getElementById('daily-spent').textContent = formatMoney(dailySpent);
+            document.getElementById('monthly-spent').textContent = formatMoney(monthlySpent);
+
+            const dailyRem = appState.dailyLimit - dailySpent;
+            const monthlyRem = appState.monthlyLimit - monthlySpent;
+
+            const dailyRemEl = document.getElementById('daily-remaining');
+            const monthlyRemEl = document.getElementById('monthly-remaining');
+
+            dailyRemEl.textContent = dailyRem >= 0 ? `${formatMoney(dailyRem)} ₽` : `−${formatMoney(Math.abs(dailyRem))} ₽`;
+            dailyRemEl.className = `text-sm font-semibold ${dailyRem >= 0 ? 'text-sage' : 'text-coralSoft'}`;
+
+            monthlyRemEl.textContent = monthlyRem >= 0 ? `${formatMoney(monthlyRem)} ₽` : `−${formatMoney(Math.abs(monthlyRem))} ₽`;
+            monthlyRemEl.className = `text-sm font-semibold ${monthlyRem >= 0 ? 'text-sage' : 'text-coralSoft'}`;
+
+            const dailyPercent = appState.dailyLimit > 0 ? (dailySpent / appState.dailyLimit) * 100 : 100;
+            const monthlyPercent = appState.monthlyLimit > 0 ? (monthlySpent / appState.monthlyLimit) * 100 : 100;
+
+            updateProgressBar('daily-progress-bar', dailyPercent);
+            updateProgressBar('monthly-progress-bar', monthlyPercent);
+
+            // Рекомендуемый бюджет на день (остаток месяца / оставшиеся дни включая сегодня)
+            const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+            const daysLeftIncludingToday = Math.max(1, daysInMonth - now.getDate() + 1);
+            const remainingBudget = Math.max(0, monthlyRem);
+            const recommendedPerDay = Math.floor(remainingBudget / daysLeftIncludingToday);
+
+            document.getElementById('recommended-daily').textContent = `${formatMoney(recommendedPerDay)} ₽ / день`;
+
+            updateAlertBanner(dailyPercent, monthlyPercent, dailyRem, monthlyRem);
+
+            try {
+                if (activeTab === 'history') {
+                    renderCategoryFilters();
+                    renderGroupedHistory();
+                } else {
+                    renderAnalytics(monthlySpent);
+                }
+            } catch (err) {}
+        }
+
+        function updateProgressBar(id, percent) {
+            const bar = document.getElementById(id);
+            if (!bar) return;
+            bar.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+            bar.classList.remove('bg-sage', 'bg-amberSoft', 'bg-coralSoft');
+
+            if (percent > 100) {
+                bar.classList.add('bg-coralSoft');
+            } else if (percent >= 80) {
+                bar.classList.add('bg-amberSoft');
+            } else {
+                bar.classList.add('bg-sage');
+            }
+        }
+
+        function updateAlertBanner(dailyPercent, monthlyPercent, dailyRem, monthlyRem) {
+            const banner = document.getElementById('alert-banner');
+            const title = document.getElementById('alert-title');
+            const message = document.getElementById('alert-message');
+            const emoji = document.getElementById('alert-emoji');
+
+            banner.className = 'rounded-2xl p-3.5 border text-xs leading-relaxed';
+
+            if (monthlyPercent > 100) {
+                banner.classList.add('bg-coralSoft/10', 'border-coralSoft/25', 'text-coralSoft');
+                emoji.textContent = '🚨';
+                title.textContent = 'Превышен месячный лимит';
+                message.textContent = `Перерасход за месяц составил ${formatMoney(Math.abs(monthlyRem))} ₽.`;
+            } else if (dailyPercent > 100) {
+                banner.classList.add('bg-coralSoft/10', 'border-coralSoft/25', 'text-coralSoft');
+                emoji.textContent = '⚠️';
+                title.textContent = 'Дневной лимит превышен';
+                message.textContent = `Сегодня потрачено на ${formatMoney(Math.abs(dailyRem))} ₽ больше лимита.`;
+            } else if (monthlyPercent >= 80) {
+                banner.classList.add('bg-amberSoft/10', 'border-amberSoft/25', 'text-amberSoft');
+                emoji.textContent = '⏳';
+                title.textContent = 'Израсходовано более 80% месячного лимита';
+                message.textContent = `До конца месяца осталось ${formatMoney(monthlyRem)} ₽.`;
+            } else if (dailyPercent >= 80) {
+                banner.classList.add('bg-amberSoft/10', 'border-amberSoft/25', 'text-amberSoft');
+                emoji.textContent = '💡';
+                title.textContent = 'Близко к дневному лимиту';
+                message.textContent = `На сегодня осталось ${formatMoney(dailyRem)} ₽.`;
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function renderCategoryFilters() {
+            const bar = document.getElementById('category-filter-bar');
+            if (!bar) return;
+            const allActive = selectedCategoryFilter === 'ALL';
+
+            let html = `
+                <button type="button" onclick="setCategoryFilter('ALL')" class="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 border transition ${allActive ? 'bg-ink text-surface border-ink' : 'bg-surface text-muted border-hairline hover:text-ink'}">
+                    Все
+                </button>
+            `;
+
+            CATEGORIES.forEach(cat => {
+                const isActive = selectedCategoryFilter === cat.id;
+                html += `
+                    <button type="button" onclick="setCategoryFilter('${cat.id}')" class="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 flex items-center gap-1 border transition ${isActive ? 'bg-ink text-surface border-ink' : 'bg-surface text-muted border-hairline hover:text-ink'}">
+                        <span>${cat.emoji}</span>
+                        <span>${cat.short}</span>
+                    </button>
+                `;
+            });
+
+            bar.innerHTML = html;
+        }
+
+        function setCategoryFilter(cat) {
+            selectedCategoryFilter = cat;
+            renderCategoryFilters();
+            renderGroupedHistory();
+        }
+
+        function renderGroupedHistory() {
+            const container = document.getElementById('transactions-list');
+            if (!container) return;
+
+            const filtered = appState.transactions
+                .filter(t => selectedCategoryFilter === 'ALL' || t.category === selectedCategoryFilter)
+                .sort((a, b) => b.timestamp - a.timestamp);
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-surface rounded-2xl p-8 text-center border border-hairline">
+                        <p class="text-xs font-medium text-ink">Записей пока нет</p>
+                        <p class="text-[11px] text-muted mt-1">Нажмите кнопку «+» внизу справа, чтобы добавить трату</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const groups = {};
+            const now = new Date();
+            const yesterday = new Date(now);
+            yesterday.setDate(now.getDate() - 1);
+
+            filtered.forEach(t => {
+                const d = new Date(t.timestamp);
+                const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+                if (!groups[dateKey]) {
+                    let label = `${d.getDate()} ${monthsGenitive[d.getMonth()]}`;
+                    if (isSameDay(t.timestamp, now.getTime())) label = 'Сегодня';
+                    else if (isSameDay(t.timestamp, yesterday.getTime())) label = 'Вчера';
+
+                    groups[dateKey] = { label, total: 0, items: [] };
+                }
+                groups[dateKey].items.push(t);
+                groups[dateKey].total += t.amount;
+            });
+
+            const sortedKeys = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+
+            container.innerHTML = sortedKeys.map(key => {
+                const group = groups[key];
+                const itemsHtml = group.items.map(t => {
+                    const catObj = CATEGORIES.find(c => c.id === t.category) || CATEGORIES[CATEGORIES.length - 1];
+                    const timeStr = new Date(t.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+                    return `
+                        <div class="px-4 py-3 flex items-center justify-between gap-3 border-b last:border-b-0 border-hairline/70">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-9 h-9 rounded-xl bg-canvas border border-hairline flex items-center justify-center shrink-0 text-base">
+                                    ${catObj.emoji}
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-medium text-ink truncate">${escapeHtml(t.category)}</p>
+                                    <p class="text-[11px] text-muted truncate mt-0.5">
+                                        ${timeStr}${t.note ? ` · ${escapeHtml(t.note)}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="font-semibold text-xs text-ink">−${formatMoney(t.amount)} ₽</span>
+                                <button type="button" onclick="deleteTransaction('${t.id}')" class="p-1.5 rounded-lg text-muted/60 hover:text-coralSoft hover:bg-coralSoft/10 transition" title="Удалить">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between px-1">
+                            <span class="text-xs font-medium text-muted">${group.label}</span>
+                            <span class="text-xs font-medium text-muted">−${formatMoney(group.total)} ₽</span>
+                        </div>
+                        <div class="bg-surface rounded-2xl border border-hairline overflow-hidden">
+                            ${itemsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAnalytics(monthlySpent) {
+            document.getElementById('analytics-total-badge').textContent = `${formatMoney(monthlySpent)} ₽`;
+            const listContainer = document.getElementById('analytics-categories-list');
+            if (!listContainer) return;
+
+            if (monthlySpent <= 0) {
+                listContainer.innerHTML = `<p class="text-xs text-muted text-center py-4">В этом месяце расходов пока нет</p>`;
+                return;
+            }
+
+            const totalsByCat = {};
+            appState.transactions.forEach(t => {
+                if (isCurrentMonth(t.timestamp)) {
+                    totalsByCat[t.category] = (totalsByCat[t.category] || 0) + t.amount;
+                }
+            });
+
+            const sortedCats = CATEGORIES.map(cat => ({
+                ...cat,
+                spent: totalsByCat[cat.id] || 0,
+                percent: ((totalsByCat[cat.id] || 0) / monthlySpent) * 100
+            }))
+            .filter(c => c.spent > 0)
+            .sort((a, b) => b.spent - a.spent);
+
+            listContainer.innerHTML = sortedCats.map(cat => `
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <div class="flex items-center gap-2 text-ink font-medium">
+                            <span>${cat.emoji}</span>
+                            <span>${escapeHtml(cat.id)}</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="font-semibold text-ink">${formatMoney(cat.spent)} ₽</span>
+                            <span class="text-muted ml-1">${Math.round(cat.percent)}%</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-1.5 bg-subtle rounded-full overflow-hidden">
+                        <div class="bg-sage h-full rounded-full transition-all duration-500" style="width: ${cat.percent}%"></div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // =========================================================================
+        // 5. ЭКСПОРТ / ИМПОРТ И PWA (ИЗОЛИРОВАНЫ В TRY/CATCH)
+        // =========================================================================
+        function exportToCSV() {
+            try {
+                if (appState.transactions.length === 0) {
+                    showToast('Нет записей для экспорта');
+                    return;
+                }
+                let csvContent = '\uFEFFДата;Время;Категория;Сумма (₽);Заметка\n';
+                appState.transactions.forEach(t => {
+                    const d = new Date(t.timestamp);
+                    const dateStr = d.toLocaleDateString('ru-RU');
+                    const timeStr = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    const noteClean = (t.note || '').replace(/;/g, ',');
+                    csvContent += `${dateStr};${timeStr};${t.category};${t.amount};${noteClean}\n`;
+                });
+
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', `Финансы_${getTodayInputString()}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast('Таблица CSV скачана');
+            } catch (e) {
+                showToast('Ошибка при создании CSV', 'error');
+            }
+        }
+
+        function exportBackupJSON() {
+            try {
+                const dataStr = JSON.stringify(appState, null, 2);
+                const blob = new Blob([dataStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', `Финансы_копия_${getTodayInputString()}.json`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast('Резервная копия JSON скачана');
+            } catch (e) {
+                showToast('Ошибка при экспорте', 'error');
+            }
+        }
+
+        function importBackupJSON(event) {
+            try {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const parsed = JSON.parse(e.target.result);
+                        if (parsed && Array.isArray(parsed.transactions)) {
+                            appState = {
+                                dailyLimit: Number(parsed.dailyLimit) > 0 ? Number(parsed.dailyLimit) : defaultState.dailyLimit,
+                                monthlyLimit: Number(parsed.monthlyLimit) > 0 ? Number(parsed.monthlyLimit) : defaultState.monthlyLimit,
+                                transactions: parsed.transactions
+                            };
+                            saveState();
+                            renderApp();
+                            closeLimitsModal();
+                            showToast('Данные восстановлены');
+                        } else {
+                            showToast('Неверный формат файла', 'error');
+                        }
+                    } catch (err) {
+                        showToast('Не удалось прочитать файл', 'error');
+                    }
+                    event.target.value = '';
+                };
+                reader.readAsText(file);
+            } catch (e) {}
+        }
+
+        function initPWASafe() {
+            try {
+                // Очистка старых кэшей от предыдущих версий
+                if ('caches' in window) {
+                    caches.keys().then(keys => {
+                        keys.forEach(key => {
+                            if (key !== 'finance-tracker-v4') {
+                                caches.delete(key);
+                            }
+                        });
+                    }).catch(() => {});
+                }
+
+                // Удаление старых Service Worker регистраций для мгновенного обновления
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.getRegistrations().then(registrations => {
+                        registrations.forEach(reg => {
+                            reg.unregister().catch(() => {});
+                        });
+                    }).catch(() => {});
+                }
+
+                const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+                    <rect width="512" height="512" rx="116" fill="#F7F6F2"/>
+                    <rect x="28" y="28" width="456" height="456" rx="92" fill="#FDFCFA" stroke="#E6E3DC" stroke-width="10"/>
+                    <circle cx="256" cy="256" r="144" fill="#4D7C5B" fill-opacity="0.14"/>
+                    <text x="256" y="318" font-family="Inter, sans-serif" font-size="185" font-weight="600" fill="#4D7C5B" text-anchor="middle">₽</text>
+                </svg>`;
+                const iconDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+                document.getElementById('favicon-icon').href = iconDataUri;
+                document.getElementById('apple-touch-icon').href = iconDataUri;
+
+                const manifestObj = {
+                    name: 'Финансы',
+                    short_name: 'Финансы',
+                    start_url: window.location.protocol.startsWith('http') ? window.location.href.split('#')[0] : './',
+                    display: 'standalone',
+                    orientation: 'portrait',
+                    background_color: '#F7F6F2',
+                    theme_color: '#F7F6F2',
+                    icons: [{ src: iconDataUri, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }]
+                };
+
+                const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+
+                // Регистрация актуального Service Worker v4 (только для https/localhost)
+                if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                    const swCode = `
+                        const CACHE_NAME = 'finance-tracker-v4';
+                        self.addEventListener('install', (e) => self.skipWaiting());
+                        self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+                        self.addEventListener('fetch', (e) => {
+                            if (e.request.method !== 'GET') return;
+                            e.respondWith(
+                                fetch(e.request)
+                                    .then((res) => {
+                                        const copy = res.clone();
+                                        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+                                        return res;
+                                    })
+                                    .catch(() => caches.match(e.request))
+                            );
+                        });
+                    `;
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                }
+
+                // Показываем кнопку «Установить» на iOS Safari в браузерном режиме
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+                if (!isStandalone && isIOS) {
+                    document.getElementById('btn-install-pwa').classList.remove('hidden');
+                }
+            } catch (e) {}
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            const btn = document.getElementById('btn-install-pwa');
+            if (btn) btn.classList.remove('hidden');
+        });
+
+        async function handleInstallClick() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const { outcome } = await deferredInstallPrompt.userChoice;
+                if (outcome === 'accepted') deferredInstallPrompt = null;
+            } else {
+                const modal = document.getElementById('install-help-modal');
+                if (modal) modal.style.display = 'flex';
+            }
+        }
+
+        function closeInstallModal() {
+            const modal = document.getElementById('install-help-modal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function showToast(text, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-coralSoft text-white' : 'bg-ink text-surface';
+            toast.className = `${bgClass} px-4 py-2.5 rounded-xl shadow-md text-center text-xs font-medium transition-opacity duration-200`;
+            toast.textContent = text;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 220);
+            }, 2200);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // Дополнительная привязка событий touchstart/click для мобильных WebView
+        function attachMobileTouchHandlers() {
+            const limitButtons = ['btn-open-limits', 'pill-daily-limit', 'pill-monthly-limit'];
+            limitButtons.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('click', openLimitsModal);
+                }
+            });
+        }
+
+        // Инициализация
+        loadState();
+        updateDateHeader();
+        initModalCategories();
+        renderApp();
+        attachMobileTouchHandlers();
+        initPWASafe();
+    </script>
+</body>
+</html>
