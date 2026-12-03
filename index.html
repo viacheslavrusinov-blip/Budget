@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#F7F7F5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Финансы">
+    <title>Финансы — Контроль бюджета</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                    },
+                    colors: {
+                        bg: '#F7F7F5',
+                        card: '#FFFFFF',
+                        border: '#E6E6E2',
+                        ink: '#18181B',
+                        muted: '#71717A',
+                        ok: '#15803D',
+                        warn: '#D97706',
+                        danger: '#DC2626',
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background-color: #F7F7F5;
+            color: #18181B;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(88px + env(safe-area-inset-bottom));
+            margin: 0;
+        }
+        .safe-bottom {
+            padding-bottom: max(16px, env(safe-area-inset-bottom));
+        }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-ink selection:text-white">
+
+    <!-- Уведомления (Toast) -->
+    <div id="toast" style="display:none; position:fixed; top:calc(16px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:99999;" class="bg-ink text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg pointer-events-none whitespace-nowrap"></div>
+
+    <!-- Основной контейнер -->
+    <div class="max-w-md mx-auto px-4 pt-4">
+
+        <!-- Шапка -->
+        <header class="flex items-center justify-between mb-5">
+            <div>
+                <p id="header-date" class="text-xs font-medium text-muted capitalize"></p>
+                <h1 class="text-xl font-bold tracking-tight text-ink">Финансы</h1>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btn-install" style="display:none;" onclick="installPWA()" class="px-3 py-2 rounded-xl bg-ok text-white text-xs font-semibold shadow-sm active:scale-95 transition">
+                    Установить
+                </button>
+                <button type="button" id="btn-header-limits" onclick="openSheet('limits')" class="px-3.5 py-2 rounded-xl bg-card border border-border text-xs font-semibold text-ink shadow-xs hover:bg-zinc-50 active:scale-95 transition flex items-center gap-1.5">
+                    <span>Лимиты</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Две карточки сводки -->
+        <section class="grid grid-cols-1 gap-3.5 mb-5">
+            <!-- Карточка СЕГОДНЯ -->
+            <div class="bg-card border border-border rounded-2xl p-4 shadow-xs">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-semibold tracking-wider text-muted uppercase">Сегодня</span>
+                    <button type="button" id="btn-card-day-limit" onclick="openSheet('limits')" class="px-2.5 py-1 rounded-lg bg-[#F7F7F5] hover:bg-zinc-200/70 text-xs font-medium text-ink transition active:scale-95 flex items-center gap-1">
+                        <span id="label-day-limit">Лимит 1 500 ₽</span>
+                        <span class="text-muted">✎</span>
+                    </button>
+                </div>
+                <div class="flex items-baseline justify-between mb-3">
+                    <div id="val-day-spent" class="text-2xl font-bold tracking-tight text-ink">0 ₽</div>
+                    <div id="val-day-left" class="text-xs font-medium text-ok">Остаток: 1 500 ₽</div>
+                </div>
+                <div class="w-full h-2 bg-[#F7F7F5] rounded-full overflow-hidden">
+                    <div id="bar-day" class="h-full bg-ok rounded-full transition-all duration-300" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Карточка ЭТОТ МЕСЯЦ -->
+            <div class="bg-card border border-border rounded-2xl p-4 shadow-xs">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-semibold tracking-wider text-muted uppercase">Этот месяц</span>
+                    <button type="button" id="btn-card-month-limit" onclick="openSheet('limits')" class="px-2.5 py-1 rounded-lg bg-[#F7F7F5] hover:bg-zinc-200/70 text-xs font-medium text-ink transition active:scale-95 flex items-center gap-1">
+                        <span id="label-month-limit">Лимит 45 000 ₽</span>
+                        <span class="text-muted">✎</span>
+                    </button>
+                </div>
+                <div class="flex items-baseline justify-between mb-3">
+                    <div id="val-month-spent" class="text-2xl font-bold tracking-tight text-ink">0 ₽</div>
+                    <div id="val-month-left" class="text-xs font-medium text-ok">Остаток: 45 000 ₽</div>
+                </div>
+                <div class="w-full h-2 bg-[#F7F7F5] rounded-full overflow-hidden">
+                    <div id="bar-month" class="h-full bg-ok rounded-full transition-all duration-300" style="width: 0%;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Переключатель вкладок: История / Аналитика -->
+        <section class="mb-4">
+            <div class="grid grid-cols-2 p-1 bg-zinc-200/70 rounded-xl border border-border/60">
+                <button type="button" id="tab-history" onclick="switchMainTab('history')" class="py-2 rounded-lg text-xs font-semibold bg-card text-ink shadow-xs transition">
+                    История
+                </button>
+                <button type="button" id="tab-analytics" onclick="switchMainTab('analytics')" class="py-2 rounded-lg text-xs font-medium text-muted hover:text-ink transition">
+                    Аналитика
+                </button>
+            </div>
+        </section>
+
+        <!-- Секция: ИСТОРИЯ -->
+        <section id="view-history" class="space-y-3">
+            <!-- Фильтр периода -->
+            <div class="flex items-center justify-between">
+                <div class="inline-flex rounded-lg bg-card border border-border p-0.5 text-xs">
+                    <button type="button" id="filter-day" onclick="setHistoryFilter('day')" class="px-3 py-1 rounded-md font-medium bg-ink text-white transition">За сегодня</button>
+                    <button type="button" id="filter-month" onclick="setHistoryFilter('month')" class="px-3 py-1 rounded-md font-medium text-muted hover:text-ink transition">За месяц</button>
+                </div>
+                <span id="history-count" class="text-xs text-muted">0 операций</span>
+            </div>
+
+            <!-- Список транзакций -->
+            <div id="transactions-list" class="space-y-2"></div>
+        </section>
+
+        <!-- Секция: АНАЛИТИКА -->
+        <section id="view-analytics" style="display:none;" class="space-y-3">
+            <div class="bg-card border border-border rounded-2xl p-4 shadow-xs">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="text-sm font-semibold text-ink">Расходы за месяц</h2>
+                        <p class="text-xs text-muted">Разбивка по категориям</p>
+                    </div>
+                    <button type="button" onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-[#F7F7F5] border border-border text-xs font-semibold text-ink hover:bg-zinc-200/70 active:scale-95 transition">
+                        Экспорт CSV
+                    </button>
+                </div>
+                <div id="analytics-list" class="space-y-3"></div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Плавающая кнопка «+» -->
+    <button type="button" id="btn-fab-add" onclick="openSheet('expense')" aria-label="Добавить трату" style="bottom: calc(20px + env(safe-area-inset-bottom));" class="fixed right-5 z-30 w-14 h-14 rounded-2xl bg-ink text-white shadow-lg flex items-center justify-center text-2xl font-medium hover:bg-zinc-800 active:scale-90 transition">
+        +
+    </button>
+
+    <!-- ЕДИНАЯ НАДЕЖНАЯ НИЖНЯЯ ШТОРКА (МОДАЛЬНОЕ ОКНО) -->
+    <div id="modal-backdrop" onclick="handleBackdropClick(event)" style="display:none; position:fixed; inset:0; background:rgba(24,24,27,0.45); z-index:50000; align-items:flex-end; justify-content:center;">
+        <div id="modal-sheet" onclick="event.stopPropagation()" class="w-full max-w-md bg-card rounded-t-3xl border-t border-border p-5 safe-bottom max-h-[90vh] overflow-y-auto shadow-2xl">
+            
+            <!-- Верхняя панель шторки с переключателем вкладок -->
+            <div class="flex items-center justify-between gap-2 mb-4">
+                <div class="grid grid-cols-2 flex-1 p-1 bg-[#F7F7F5] rounded-xl border border-border">
+                    <button type="button" id="sheet-tab-expense" onclick="openSheet('expense')" class="py-1.5 rounded-lg text-xs font-semibold bg-card text-ink shadow-xs transition">
+                        Новая трата
+                    </button>
+                    <button type="button" id="sheet-tab-limits" onclick="openSheet('limits')" class="py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink transition">
+                        Настройка лимитов
+                    </button>
+                </div>
+                <button type="button" onclick="closeSheet()" aria-label="Закрыть" class="w-9 h-9 rounded-xl bg-[#F7F7F5] border border-border flex items-center justify-center text-muted hover:text-ink text-base font-semibold active:scale-95 transition">
+                    ✕
+                </button>
+            </div>
+
+            <!-- ВКЛАДКА 1: НОВАЯ ТРАТА -->
+            <form id="panel-expense" onsubmit="submitExpense(event)" class="space-y-4">
+                <div>
+                    <label for="exp-amount" class="block text-xs font-medium text-muted mb-1">Сумма (₽)</label>
+                    <input type="number" id="exp-amount" inputmode="decimal" step="0.01" min="0.01" required placeholder="0" class="w-full px-4 py-3 rounded-xl bg-[#F7F7F5] border border-border text-2xl font-bold text-ink focus:outline-none focus:border-ink">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-muted mb-1.5">Категория</label>
+                    <div id="category-grid" class="grid grid-cols-4 gap-1.5"></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="exp-date" class="block text-xs font-medium text-muted mb-1">Дата</label>
+                        <input type="date" id="exp-date" required class="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-border text-xs font-medium text-ink focus:outline-none focus:border-ink">
+                    </div>
+                    <div>
+                        <label for="exp-note" class="block text-xs font-medium text-muted mb-1">Комментарий</label>
+                        <input type="text" id="exp-note" maxlength="60" placeholder="Необязательно" class="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-border text-xs text-ink focus:outline-none focus:border-ink">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-zinc-800 active:scale-[0.99] transition">
+                    Добавить
+                </button>
+            </form>
+
+            <!-- ВКЛАДКА 2: НАСТРОЙКА ЛИМИТОВ -->
+            <div id="panel-limits" style="display:none;" class="space-y-4">
+                <!-- Дневной лимит -->
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="lim-day" class="text-xs font-medium text-muted">Дневной лимит (₽)</label>
+                        <button type="button" onclick="calcDayFromMonth()" class="text-xs font-semibold text-ok hover:underline">
+                            Месячный ÷ 30
+                        </button>
+                    </div>
+                    <input type="number" id="lim-day" inputmode="numeric" min="1" step="1" class="w-full px-4 py-2.5 rounded-xl bg-[#F7F7F5] border border-border text-lg font-bold text-ink focus:outline-none focus:border-ink">
+                    <div class="grid grid-cols-4 gap-1.5 mt-2">
+                        <button type="button" onclick="setDayPreset(1000)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">1 000</button>
+                        <button type="button" onclick="setDayPreset(1500)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">1 500</button>
+                        <button type="button" onclick="setDayPreset(2000)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">2 000</button>
+                        <button type="button" onclick="setDayPreset(3000)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">3 000</button>
+                    </div>
+                </div>
+
+                <!-- Месячный лимит -->
+                <div>
+                    <label for="lim-month" class="block text-xs font-medium text-muted mb-1">Месячный лимит (₽)</label>
+                    <input type="number" id="lim-month" inputmode="numeric" min="1" step="1" class="w-full px-4 py-2.5 rounded-xl bg-[#F7F7F5] border border-border text-lg font-bold text-ink focus:outline-none focus:border-ink">
+                    <div class="grid grid-cols-4 gap-1.5 mt-2">
+                        <button type="button" onclick="setMonthPreset(30000)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">30 000</button>
+                        <button type="button" onclick="setMonthPreset(45000)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">45 000</button>
+                        <button type="button" onclick="setMonthPreset(60000)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">60 000</button>
+                        <button type="button" onclick="setMonthPreset(100000)" class="py-1.5 rounded-lg bg-[#F7F7F5] border border-border text-xs font-medium text-ink hover:bg-zinc-200/70">100 000</button>
+                    </div>
+                </div>
+
+                <button type="button" onclick="saveLimits()" class="w-full py-3.5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-zinc-800 active:scale-[0.99] transition">
+                    Сохранить лимиты
+                </button>
+
+                <!-- Резервное копирование JSON -->
+                <div class="pt-3 border-t border-border">
+                    <p class="text-xs font-medium text-muted mb-2">Резервная копия данных</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="downloadJSON()" class="py-2.5 px-3 rounded-xl bg-[#F7F7F5] border border-border text-xs font-semibold text-ink hover:bg-zinc-200/70 transition">
+                            Скачать JSON
+                        </button>
+                        <label class="py-2.5 px-3 rounded-xl bg-[#F7F7F5] border border-border text-xs font-semibold text-ink hover:bg-zinc-200/70 transition text-center cursor-pointer">
+                            Загрузить JSON
+                            <input type="file" accept=".json,application/json" onchange="uploadJSON(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- КОНСТАНТЫ И СОСТОЯНИЕ ---
+        const STORAGE_KEY = 'fin_pwa_tracker_v1';
+        const CATEGORIES = [
+            { id: 'Еда', icon: '🛒' },
+            { id: 'Транспорт', icon: '🚕' },
+            { id: 'Дом', icon: '🏠' },
+            { id: 'Здоровье', icon: '💊' },
+            { id: 'Покупки', icon: '🛍️' },
+            { id: 'Развлечения', icon: '🎬' },
+            { id: 'Связь', icon: '📱' },
+            { id: 'Другое', icon: '📦' }
+        ];
+
+        let state = {
+            dayLimit: 1500,
+            monthLimit: 45000,
+            expenses: []
+        };
+
+        let selectedCategory = 'Еда';
+        let currentMainTab = 'history';
+        let historyFilter = 'day';
+        let deferredPrompt = null;
+
+        // --- УТИЛИТЫ ---
+        function formatRub(num) {
+            return Math.round(num).toLocaleString('ru-RU') + ' ₽';
+        }
+
+        function getTodayISO() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.style.display = 'block';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                el.style.display = 'none';
+            }, 2200);
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        state.dayLimit = Number(parsed.dayLimit) > 0 ? Number(parsed.dayLimit) : 1500;
+                        state.monthLimit = Number(parsed.monthLimit) > 0 ? Number(parsed.monthLimit) : 45000;
+                        state.expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
+                    }
+                }
+            } catch (e) {
+                console.warn('Ошибка чтения хранилища:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                showToast('Ошибка сохранения данных');
+            }
+        }
+
+        // --- УПРАВЛЕНИЕ ШТОРКОЙ (МОДАЛЬНЫМ ОКНОМ) ---
+        function openSheet(tab) {
+            const backdrop = document.getElementById('modal-backdrop');
+            const panelExp = document.getElementById('panel-expense');
+            const panelLim = document.getElementById('panel-limits');
+            const tabExp = document.getElementById('sheet-tab-expense');
+            const tabLim = document.getElementById('sheet-tab-limits');
+
+            backdrop.style.display = 'flex';
+
+            if (tab === 'limits') {
+                panelExp.style.display = 'none';
+                panelLim.style.display = 'block';
+
+                tabLim.className = 'py-1.5 rounded-lg text-xs font-semibold bg-card text-ink shadow-xs transition';
+                tabExp.className = 'py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink transition';
+
+                document.getElementById('lim-day').value = state.dayLimit;
+                document.getElementById('lim-month').value = state.monthLimit;
+            } else {
+                panelLim.style.display = 'none';
+                panelExp.style.display = 'block';
+
+                tabExp.className = 'py-1.5 rounded-lg text-xs font-semibold bg-card text-ink shadow-xs transition';
+                tabLim.className = 'py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink transition';
+
+                const dateInput = document.getElementById('exp-date');
+                if (!dateInput.value) dateInput.value = getTodayISO();
+                renderCategoryButtons();
+                setTimeout(() => {
+                    document.getElementById('exp-amount').focus();
+                }, 60);
+            }
+        }
+
+        function closeSheet() {
+            document.getElementById('modal-backdrop').style.display = 'none';
+        }
+
+        function handleBackdropClick(e) {
+            if (e.target.id === 'modal-backdrop') {
+                closeSheet();
+            }
+        }
+
+        // --- НАСТРОЙКА ЛИМИТОВ ---
+        function setDayPreset(val) {
+            document.getElementById('lim-day').value = val;
+        }
+
+        function setMonthPreset(val) {
+            document.getElementById('lim-month').value = val;
+        }
+
+        function calcDayFromMonth() {
+            const mVal = Number(document.getElementById('lim-month').value);
+            if (mVal > 0) {
+                document.getElementById('lim-day').value = Math.max(1, Math.round(mVal / 30));
+            }
+        }
+
+        function saveLimits() {
+            const dVal = Number(document.getElementById('lim-day').value);
+            const mVal = Number(document.getElementById('lim-month').value);
+
+            if (!dVal || dVal <= 0 || !mVal || mVal <= 0) {
+                showToast('Введите корректные суммы лимитов');
+                return;
+            }
+
+            state.dayLimit = Math.round(dVal);
+            state.monthLimit = Math.round(mVal);
+            saveState();
+            renderAll();
+            closeSheet();
+            showToast('Лимиты сохранены');
+        }
+
+        // --- ДОБАВЛЕНИЕ И УДАЛЕНИЕ ТРАТ ---
+        function renderCategoryButtons() {
+            const grid = document.getElementById('category-grid');
+            grid.innerHTML = CATEGORIES.map(c => {
+                const active = c.id === selectedCategory;
+                const cls = active
+                    ? 'bg-ink text-white border-ink font-semibold'
+                    : 'bg-[#F7F7F5] text-ink border-border font-medium hover:bg-zinc-200/60';
+                return `
+                    <button type="button" onclick="selectCategory('${c.id}')" class="py-2 px-1 rounded-xl border text-[11px] flex flex-col items-center gap-0.5 transition ${cls}">
+                        <span class="text-sm">${c.icon}</span>
+                        <span class="truncate w-full text-center">${c.id}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCategory(catId) {
+            selectedCategory = catId;
+            renderCategoryButtons();
+        }
+
+        function submitExpense(e) {
+            e.preventDefault();
+            const amountInput = document.getElementById('exp-amount');
+            const dateInput = document.getElementById('exp-date');
+            const noteInput = document.getElementById('exp-note');
+
+            const amount = parseFloat(amountInput.value);
+            if (!amount || amount <= 0) {
+                showToast('Укажите сумму траты');
+                return;
+            }
+
+            const item = {
+                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                amount: Math.round(amount * 100) / 100,
+                category: selectedCategory,
+                date: dateInput.value || getTodayISO(),
+                note: noteInput.value.trim(),
+                createdAt: Date.now()
+            };
+
+            state.expenses.unshift(item);
+            saveState();
+
+            amountInput.value = '';
+            noteInput.value = '';
+            dateInput.value = getTodayISO();
+
+            renderAll();
+            closeSheet();
+            showToast(`Добавлено: ${formatRub(item.amount)}`);
+        }
+
+        function deleteExpense(id) {
+            state.expenses = state.expenses.filter(item => item.id !== id);
+            saveState();
+            renderAll();
+            showToast('Запись удалена');
+        }
+
+        // --- ВКЛАДКИ И ФИЛЬТРЫ ---
+        function switchMainTab(tab) {
+            currentMainTab = tab;
+            const btnHist = document.getElementById('tab-history');
+            const btnAnal = document.getElementById('tab-analytics');
+            const viewHist = document.getElementById('view-history');
+            const viewAnal = document.getElementById('view-analytics');
+
+            if (tab === 'history') {
+                btnHist.className = 'py-2 rounded-lg text-xs font-semibold bg-card text-ink shadow-xs transition';
+                btnAnal.className = 'py-2 rounded-lg text-xs font-medium text-muted hover:text-ink transition';
+                viewHist.style.display = 'block';
+                viewAnal.style.display = 'none';
+            } else {
+                btnAnal.className = 'py-2 rounded-lg text-xs font-semibold bg-card text-ink shadow-xs transition';
+                btnHist.className = 'py-2 rounded-lg text-xs font-medium text-muted hover:text-ink transition';
+                viewHist.style.display = 'none';
+                viewAnal.style.display = 'block';
+            }
+            renderAll();
+        }
+
+        function setHistoryFilter(filter) {
+            historyFilter = filter;
+            const fDay = document.getElementById('filter-day');
+            const fMonth = document.getElementById('filter-month');
+            if (filter === 'day') {
+                fDay.className = 'px-3 py-1 rounded-md font-medium bg-ink text-white transition';
+                fMonth.className = 'px-3 py-1 rounded-md font-medium text-muted hover:text-ink transition';
+            } else {
+                fMonth.className = 'px-3 py-1 rounded-md font-medium bg-ink text-white transition';
+                fDay.className = 'px-3 py-1 rounded-md font-medium text-muted hover:text-ink transition';
+            }
+            renderHistory();
+        }
+
+        // --- ОТРИСОВКА ИНТЕРФЕЙСА ---
+        function updateProgressBar(barId, spent, limit) {
+            const bar = document.getElementById(barId);
+            const ratio = limit > 0 ? (spent / limit) * 100 : 0;
+            const clamped = Math.min(100, Math.max(0, ratio));
+            bar.style.width = clamped + '%';
+
+            bar.classList.remove('bg-ok', 'bg-warn', 'bg-danger');
+            if (ratio > 100) {
+                bar.classList.add('bg-danger');
+            } else if (ratio >= 80) {
+                bar.classList.add('bg-warn');
+            } else {
+                bar.classList.add('bg-ok');
+            }
+        }
+
+        function renderCards() {
+            const today = getTodayISO();
+            const currentMonthPrefix = today.slice(0, 7);
+
+            let daySpent = 0;
+            let monthSpent = 0;
+
+            for (const exp of state.expenses) {
+                if (exp.date === today) daySpent += exp.amount;
+                if (exp.date && exp.date.startsWith(currentMonthPrefix)) monthSpent += exp.amount;
+            }
+
+            // День
+            document.getElementById('label-day-limit').textContent = `Лимит ${formatRub(state.dayLimit)}`;
+            document.getElementById('val-day-spent').textContent = formatRub(daySpent);
+            const dayLeft = state.dayLimit - daySpent;
+            const dayLeftEl = document.getElementById('val-day-left');
+            if (dayLeft >= 0) {
+                dayLeftEl.textContent = `Остаток: ${formatRub(dayLeft)}`;
+                dayLeftEl.className = 'text-xs font-medium text-ok';
+            } else {
+                dayLeftEl.textContent = `Перерасход: ${formatRub(Math.abs(dayLeft))}`;
+                dayLeftEl.className = 'text-xs font-semibold text-danger';
+            }
+            updateProgressBar('bar-day', daySpent, state.dayLimit);
+
+            // Месяц
+            document.getElementById('label-month-limit').textContent = `Лимит ${formatRub(state.monthLimit)}`;
+            document.getElementById('val-month-spent').textContent = formatRub(monthSpent);
+            const monthLeft = state.monthLimit - monthSpent;
+            const monthLeftEl = document.getElementById('val-month-left');
+            if (monthLeft >= 0) {
+                monthLeftEl.textContent = `Остаток: ${formatRub(monthLeft)}`;
+                monthLeftEl.className = 'text-xs font-medium text-ok';
+            } else {
+                monthLeftEl.textContent = `Перерасход: ${formatRub(Math.abs(monthLeft))}`;
+                monthLeftEl.className = 'text-xs font-semibold text-danger';
+            }
+            updateProgressBar('bar-month', monthSpent, state.monthLimit);
+        }
+
+        function renderHistory() {
+            const today = getTodayISO();
+            const monthPrefix = today.slice(0, 7);
+
+            const filtered = state.expenses.filter(exp => {
+                if (historyFilter === 'day') return exp.date === today;
+                return exp.date && exp.date.startsWith(monthPrefix);
+            });
+
+            document.getElementById('history-count').textContent = `${filtered.length} опер.`;
+            const listEl = document.getElementById('transactions-list');
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="bg-card border border-border rounded-2xl p-8 text-center">
+                        <p class="text-sm font-medium text-ink mb-1">Нет записей</p>
+                        <p class="text-xs text-muted">Нажмите «+» внизу экрана, чтобы добавить трату</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const catMap = Object.fromEntries(CATEGORIES.map(c => [c.id, c.icon]));
+
+            listEl.innerHTML = filtered.map(exp => {
+                const icon = catMap[exp.category] || '📦';
+                const dateFormatted = exp.date.split('-').reverse().join('.');
+                const subText = exp.note ? `${dateFormatted} · ${escapeHtml(exp.note)}` : dateFormatted;
+                return `
+                    <div class="bg-card border border-border rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-[#F7F7F5] border border-border flex items-center justify-center text-base shrink-0">
+                                ${icon}
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold text-ink truncate">${escapeHtml(exp.category)}</p>
+                                <p class="text-[11px] text-muted truncate">${subText}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <span class="text-sm font-bold text-ink">−${formatRub(exp.amount)}</span>
+                            <button type="button" onclick="deleteExpense('${exp.id}')" aria-label="Удалить" class="w-7 h-7 rounded-lg text-muted hover:text-danger hover:bg-red-50 flex items-center justify-center text-xs transition">
+                                ✕
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAnalytics() {
+            const monthPrefix = getTodayISO().slice(0, 7);
+            const monthExpenses = state.expenses.filter(e => e.date && e.date.startsWith(monthPrefix));
+            const total = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+            const listEl = document.getElementById('analytics-list');
+
+            if (total <= 0) {
+                listEl.innerHTML = `<p class="text-xs text-muted text-center py-6">В этом месяце пока нет расходов</p>`;
+                return;
+            }
+
+            const totalsByCat = {};
+            for (const exp of monthExpenses) {
+                totalsByCat[exp.category] = (totalsByCat[exp.category] || 0) + exp.amount;
+            }
+
+            const sorted = Object.entries(totalsByCat).sort((a, b) => b[1] - a[1]);
+            const catMap = Object.fromEntries(CATEGORIES.map(c => [c.id, c.icon]));
+
+            listEl.innerHTML = sorted.map(([cat, sum]) => {
+                const pct = Math.round((sum / total) * 100);
+                const icon = catMap[cat] || '📦';
+                return `
+                    <div>
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span class="font-medium text-ink flex items-center gap-1.5">
+                                <span>${icon}</span>
+                                <span>${escapeHtml(cat)}</span>
+                            </span>
+                            <span class="font-semibold text-ink">${formatRub(sum)} <span class="text-muted font-normal">(${pct}%)</span></span>
+                        </div>
+                        <div class="w-full h-1.5 bg-[#F7F7F5] rounded-full overflow-hidden">
+                            <div class="h-full bg-ink rounded-full" style="width: ${pct}%;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function renderAll() {
+            renderCards();
+            if (currentMainTab === 'history') {
+                renderHistory();
+            } else {
+                renderAnalytics();
+            }
+        }
+
+        // --- ЭКСПОРТ / ИМПОРТ ---
+        function exportCSV() {
+            if (state.expenses.length === 0) {
+                showToast('Нет данных для экспорта');
+                return;
+            }
+            const rows = [['Дата', 'Категория', 'Сумма (₽)', 'Комментарий']];
+            for (const e of state.expenses) {
+                rows.push([
+                    e.date,
+                    `"${(e.category || '').replace(/"/g, '""')}"`,
+                    e.amount,
+                    `"${(e.note || '').replace(/"/g, '""')}"`
+                ]);
+            }
+            const csv = '\uFEFF' + rows.map(r => r.join(';')).join('\n');
+            triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `finances_${getTodayISO()}.csv`);
+            showToast('CSV-файл скачан');
+        }
+
+        function downloadJSON() {
+            const json = JSON.stringify(state, null, 2);
+            triggerDownload(new Blob([json], { type: 'application/json' }), `finances_backup_${getTodayISO()}.json`);
+            showToast('Резервная копия скачана');
+        }
+
+        function uploadJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data && Array.isArray(data.expenses)) {
+                        state.dayLimit = Number(data.dayLimit) > 0 ? Number(data.dayLimit) : 1500;
+                        state.monthLimit = Number(data.monthLimit) > 0 ? Number(data.monthLimit) : 45000;
+                        state.expenses = data.expenses;
+                        saveState();
+                        renderAll();
+                        closeSheet();
+                        showToast('Данные восстановлены');
+                    } else {
+                        showToast('Неверный формат файла');
+                    }
+                } catch (err) {
+                    showToast('Ошибка чтения JSON');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        // --- PWA МАНИФЕСТ, SERVICE WORKER И УСТАНОВКА ---
+        function setupPWA() {
+            try {
+                const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#18181B"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="260" font-weight="700" fill="#FFFFFF">₽</text></svg>`;
+                const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+                const appleIcon = document.createElement('link');
+                appleIcon.rel = 'apple-touch-icon';
+                appleIcon.href = iconUrl;
+                document.head.appendChild(appleIcon);
+
+                const manifest = {
+                    name: 'Финансы — Контроль бюджета',
+                    short_name: 'Финансы',
+                    start_url: '.',
+                    display: 'standalone',
+                    background_color: '#F7F7F5',
+                    theme_color: '#F7F7F5',
+                    icons: [
+                        { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                        { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                    ]
+                };
+
+                const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                const manifestLink = document.createElement('link');
+                manifestLink.rel = 'manifest';
+                manifestLink.href = URL.createObjectURL(manifestBlob);
+                document.head.appendChild(manifestLink);
+
+                if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+                    const swCode = `
+                        const CACHE_NAME = 'fin-pwa-cache-v1';
+                        self.addEventListener('install', e => self.skipWaiting());
+                        self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+                        self.addEventListener('fetch', e => {
+                            if (e.request.method !== 'GET') return;
+                            e.respondWith(
+                                fetch(e.request).then(res => {
+                                    const copy = res.clone();
+                                    caches.open(CACHE_NAME).then(c => c.put(e.request, copy));
+                                    return res;
+                                }).catch(() => caches.match(e.request))
+                            );
+                        });
+                    `;
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                }
+            } catch (e) {
+                console.warn('PWA init skipped:', e);
+            }
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            const btn = document.getElementById('btn-install');
+            if (btn) btn.style.display = 'inline-flex';
+        });
+
+        window.addEventListener('appinstalled', () => {
+            deferredPrompt = null;
+            const btn = document.getElementById('btn-install');
+            if (btn) btn.style.display = 'none';
+            showToast('Приложение установлено');
+        });
+
+        async function installPWA() {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+                deferredPrompt = null;
+                document.getElementById('btn-install').style.display = 'none';
+            }
+        }
+
+        // --- ИНИЦИАЛИЗАЦИЯ ---
+        (function init() {
+            const now = new Date();
+            document.getElementById('header-date').textContent = now.toLocaleDateString('ru-RU', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'long'
+            });
+            document.getElementById('exp-date').value = getTodayISO();
+
+            loadState();
+            renderCategoryButtons();
+            renderAll();
+            setupPWA();
+        })();
+    </script>
+</body>
+</html>
